@@ -134,16 +134,38 @@ protected:
 	friend void ValueRegisterHelper();
 
 	String   data;
-	Void    *&ptr()                  { ASSERT(IsRef()); return *(Void **)&data; }
-	Void     *ptr() const            { ASSERT(IsRef()); return *(Void **)&data; }
 
-	void     SetRefType(dword type)  { ASSERT(IsRef()); ((int *)&data)[2] = type; }
-	dword    GetRefType() const      { ASSERT(IsRef()); return ((int *)&data)[2]; }
+	// Use memcpy for endianness-safe pointer access - avoid type punning
+	void SetPtr(Void *p) {
+		ASSERT(IsRef());
+		memcpy(&data, &p, sizeof(Void*));
+	}
+	Void* GetPtr() const {
+		ASSERT(IsRef());
+		Void* p;
+		memcpy(&p, &data, sizeof(Void*));
+		return p;
+	}
+	// Legacy accessor - returns pointer value (not reference)
+	Void* ptr() const { return GetPtr(); }
+
+	void     SetRefType(dword type)  {
+		ASSERT(IsRef());
+		// Use memcpy for endianness-safe access - store type at offset 8
+		memcpy((char *)&data + 8, &type, sizeof(dword));
+	}
+	dword    GetRefType() const      {
+		ASSERT(IsRef());
+		// Use memcpy for endianness-safe access - read type from offset 8
+		dword type;
+		memcpy(&type, (const char *)&data + 8, sizeof(dword));
+		return type;
+	}
 
 	bool     IsString() const          { return !data.IsSpecial(); }
 	bool     Is(byte v) const          { return data.IsSpecial(v); }
 	bool     IsRef() const             { return Is(REF); }
-	void     InitRef(Void *p, dword t) { data.SetSpecial(REF); ptr() = p; SetRefType(t); }
+	void     InitRef(Void *p, dword t) { data.SetSpecial(REF); SetPtr(p); SetRefType(t); }
 	void     RefRelease();
 	void     RefRetain();
 	void     FreeRef()                 { if(IsRef()) RefRelease(); }

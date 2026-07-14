@@ -40,17 +40,16 @@ struct PCXHeader {
 	void    SwapEndian()
 	{
 #ifdef CPU_BIG_ENDIAN
-		biSize = UPP::SwapEndian(biSize);
-		biWidth = UPP::SwapEndian(biWidth);
-		biHeight = UPP::SwapEndian(biHeight);
-		biPlanes = UPP::SwapEndian(biPlanes);
-		biBitCount = UPP::SwapEndian(biBitCount);
-		biCompression = UPP::SwapEndian(biCompression);
-		biSizeImage = UPP::SwapEndian(biSizeImage);
-		biXPelsPerMeter = UPP::SwapEndian(biXPelsPerMeter);
-		biYPelsPerMeter = UPP::SwapEndian(biYPelsPerMeter);
-		biClrUsed = UPP::SwapEndian(biClrUsed);
-		biClrImportant = UPP::SwapEndian(biClrImportant);
+		Upp::EndianSwap(minX);
+		Upp::EndianSwap(minY);
+		Upp::EndianSwap(maxX);
+		Upp::EndianSwap(maxY);
+		Upp::EndianSwap(horzDpi);
+		Upp::EndianSwap(vertDpi);
+		Upp::EndianSwap(bytesPerLine);
+		Upp::EndianSwap(paltype);
+		Upp::EndianSwap(hScreenSize);
+		Upp::EndianSwap(vScreenSize);
 #endif
 	}
 

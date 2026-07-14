@@ -14,19 +14,50 @@ struct CocoMenuBar;
 
 };
 
-@interface CocoMenu : NSMenu<NSMenuDelegate>
-{
-@public
-	Upp::Ptr<Upp::CocoMenuBar> ptr;
-	Upp::Event<Upp::Bar&>      proc;
+// Associated object keys for menu data - defined in this file
+static char CocoMenuPtrKey;
+static char CocoMenuProcKey;
+
+// Use NSMenu directly (typedef) to avoid GCC ObjC runtime issues with subclassing
+typedef NSMenu CocoMenu;
+
+// Helper functions to get/set associated menu data
+static inline Upp::CocoMenuBar* CocoMenuGetPtr(NSMenu *menu) {
+	return (Upp::CocoMenuBar*)objc_getAssociatedObject(menu, &CocoMenuPtrKey);
 }
--(void)cocoMenuAction:(id)sender;
+static inline void CocoMenuSetPtr(NSMenu *menu, Upp::CocoMenuBar *p) {
+	objc_setAssociatedObject(menu, &CocoMenuPtrKey, (id)p, OBJC_ASSOCIATION_ASSIGN);
+}
+static inline Upp::Event<Upp::Bar&>* CocoMenuGetProc(NSMenu *menu) {
+	return (Upp::Event<Upp::Bar&>*)objc_getAssociatedObject(menu, &CocoMenuProcKey);
+}
+static inline void CocoMenuSetProc(NSMenu *menu, Upp::Event<Upp::Bar&> *p) {
+	objc_setAssociatedObject(menu, &CocoMenuProcKey, (id)p, OBJC_ASSOCIATION_ASSIGN);
+}
+
+// Associated object key for storing CocoMenuBar* on each NSMenuItem
+// NOTE: CocoMenuItemBarKey is declared extern in CocoMM.h and defined in CocoProc.mm
+// so that CocoApp.mm can use the same key for lookups
+
+// Track last selected menu item for GCC ObjC runtime workaround
+static NSMenuItem *lastSelectedMenuItem = nil;
+static BOOL menuItemWasClicked = NO;
+
+// Delegate object to handle NSMenuDelegate methods (menuWillOpen/menuDidClose)
+// Also handles menu item actions since GCC ObjC runtime doesn't dispatch action/target properly
+@interface CocoMenuDelegate : NSObject<NSMenuDelegate>
+- (void)menuItemAction:(id)sender;
+- (void)menu:(NSMenu *)menu willHighlightItem:(NSMenuItem *)item;
 @end
+
+// Global delegate instance - shared by all menus
+static CocoMenuDelegate *sharedMenuDelegate = nil;
 
 namespace Upp {
 
 struct CocoMenuBar : public Bar {
 	CocoMenu *cocomenu;
+	Event<Bar&> *proc;  // Heap-allocated to avoid C++ object in ObjC associated storage
 	int       lock = 0;
 	bool      dockmenu = false;
 	int       cy = 0; // estimate of height to place the menu correctly
@@ -58,20 +89,20 @@ struct CocoMenuBar : public Bar {
 
 		~Item() { if(nsitem) [nsitem release]; }
 	};
-	
+
 	Array<Item> item;
-	
+
 	void StartCheck() {
 		just_check = true;
 		check_i = 0;
 		is_same = true;
 	}
-	
+
 	bool CheckedIsSame() {
 		just_check = false;
 		return is_same;
 	}
-	
+
 	Item& AddItem() {
 		if(just_check) {
 			if(is_same && check_i < item.GetCount())
@@ -95,19 +126,26 @@ struct CocoMenuBar : public Bar {
 		Item& m = AddItem();
 		if(!just_check) {
 			m.cb = cb;
-			m.nsitem.target = cocomenu;
-			m.nsitem.action = @selector(cocoMenuAction:);
+			// Store bar pointer on the menu item for lookup in the action
+			objc_setAssociatedObject(m.nsitem, &CocoMenuItemBarKey, (id)this, OBJC_ASSOCIATION_ASSIGN);
+			// Use sharedMenuDelegate as target - it's an ObjC object created in this file
+			// so the selector should be properly registered with GCC ObjC runtime
+			// Note: sharedMenuDelegate is guaranteed to exist because New() creates it
+			ASSERT(sharedMenuDelegate != nil);
+			[m.nsitem setTarget:sharedMenuDelegate];
+			[m.nsitem setAction:@selector(menuItemAction:)];
 		}
 		return m;
 	}
-	
-	virtual Item&  AddSubMenu(Event<Bar&> proc) {
+
+	virtual Item&  AddSubMenu(Event<Bar&> proc_) {
 		Item& m = AddItem();
 		if(!just_check) {
 			m.submenu.Create();
-			m.submenu->cocomenu->proc = proc;
-			m.nsitem.action = @selector(cocoMenuAction:);
-			m.nsitem.submenu = m.submenu->cocomenu;
+			*m.submenu->proc = proc_;
+			// Note: submenu items don't need action/target - the submenu itself handles opening
+			// The action selector is for the submenu's delegate, not the menu item
+			[m.nsitem setSubmenu:m.submenu->cocomenu];
 		}
 		return m;
 	}
@@ -117,39 +155,37 @@ struct CocoMenuBar : public Bar {
 
 	virtual bool   IsEmpty() const;
 	virtual void   Separator();
-	
+
 	void MenuAction(id item);
-	
+
 	void Set(Event<Bar&> bar);
-	
+
 	void ClearItems() {
 		cy = 0;
 		just_check = false;
 		is_same = false;
 		item.Clear();
 	}
-	
+
 	void Clear() {
 		ClearItems();
 		if(cocomenu) {
+			CocoMenuSetPtr(cocomenu, NULL);
+			CocoMenuSetProc(cocomenu, NULL);
 			[cocomenu release];
 			cocomenu = NULL;
 		}
 	}
-	void New() {
-		Clear();
-		cocomenu = [CocoMenu new];
-		cocomenu.autoenablesItems = NO;
-		cocomenu->ptr = this;
-		cocomenu.delegate = cocomenu;
-	}
-	
+	void New();
+
 	CocoMenuBar() {
 		cocomenu = NULL;
+		proc = new Event<Bar&>();
 		New();
 	}
 	~CocoMenuBar() {
 		Clear();
+		delete proc;
 	}
 };
 
@@ -209,9 +245,9 @@ CocoMenuBar::Item& CocoMenuBar::Item::Text(const char *text)
 			h.Cat(*text++);
 	}
 	NSString *s = [NSString stringWithUTF8String:~h];
-	nsitem.title = s;
+	[nsitem setTitle:s];
 	if(submenu)
-		submenu->cocomenu.title = s;
+		[submenu->cocomenu setTitle:s];
 	return *this;
 }
 
@@ -234,11 +270,11 @@ CocoMenuBar::Item& CocoMenuBar::Item::Key(dword key)
 	auto *v = FindTuple(code, __countof(code), key & ~(K_CTRL|K_SHIFT|K_ALT|K_OPTION));
 	if(v) {
 		unichar chr = v->b;
-		nsitem.keyEquivalent = [NSString stringWithCharacters:&chr length:1];
-		nsitem.keyEquivalentModifierMask = (key & K_CTRL ? NSEventModifierFlagCommand : 0) |
-		                                   (key & K_SHIFT ? NSEventModifierFlagShift : 0) |
-		                                   (key & K_ALT ? NSEventModifierFlagControl : 0) |
-		                                   (key & K_OPTION ? NSEventModifierFlagOption : 0);
+		[nsitem setKeyEquivalent:[NSString stringWithCharacters:&chr length:1]];
+		[nsitem setKeyEquivalentModifierMask:(key & K_CTRL ? NSEventModifierFlagCommand : 0) |
+		                                     (key & K_SHIFT ? NSEventModifierFlagShift : 0) |
+		                                     (key & K_ALT ? NSEventModifierFlagControl : 0) |
+		                                     (key & K_OPTION ? NSEventModifierFlagOption : 0)];
 	}
 	return *this;
 }
@@ -247,7 +283,7 @@ CocoMenuBar::Item& CocoMenuBar::Item::Image(const class Image& img)
 {
 	if(FailCheck())
 		return *this;
-	nsitem.image = GetNSImage(img);
+	[nsitem setImage:GetNSImage(img)];
 	return *this;
 }
 
@@ -255,7 +291,7 @@ CocoMenuBar::Item& CocoMenuBar::Item::Check(bool check)
 {
 	if(FailCheck())
 		return *this;
-	nsitem.state = check ? NSControlStateValueOn : NSControlStateValueOff;
+	[nsitem setState:(check ? NSControlStateValueOn : NSControlStateValueOff)];
 	return *this;
 }
 
@@ -271,7 +307,7 @@ CocoMenuBar::Item& CocoMenuBar::Item::Enable(bool enable)
 	if(FailCheck(enabled == enable))
 		return *this;
 	enabled = enable;
-	nsitem.enabled = enable;
+	[nsitem setEnabled:enable];
 	return *this;
 }
 
@@ -288,39 +324,79 @@ bool CocoMenuBar::IsEmpty() const
 	return item.GetCount() == 0;
 }
 
+// Implementation of New() - must be after CocoMenuDelegate is declared but before it's used
+void CocoMenuBar::New() {
+	Clear();
+	if(!sharedMenuDelegate)
+		sharedMenuDelegate = [[CocoMenuDelegate alloc] init];
+	cocomenu = [[NSMenu alloc] init];
+	[cocomenu setAutoenablesItems:NO];
+	CocoMenuSetPtr(cocomenu, this);
+	CocoMenuSetProc(cocomenu, proc);
+	[cocomenu setDelegate:sharedMenuDelegate];
 }
 
-@implementation CocoMenu
+// Function called by AppDelegate when menu item is clicked
+// This is exposed so CocoApp.mm can call it
+// Called from CocoView::cocoMenuAction and AppDelegate::cocoMenuAction
+// Uses void* to allow extern declaration without struct definition
+void CocoMenuBarAction(void *barPtr, id sender) {
+	CocoMenuBar *bar = (CocoMenuBar *)barPtr;
+	if(bar)
+		bar->MenuAction(sender);
+}
 
--(void)cocoMenuAction:(id)sender {
-	if(ptr)
-		ptr->MenuAction(sender);
+}
+
+@implementation CocoMenuDelegate
+
+- (void)menuItemAction:(id)sender {
+	Upp::GuiLock __;
+	NSMenuItem *item = (NSMenuItem *)sender;
+	void *barPtr = objc_getAssociatedObject(item, &CocoMenuItemBarKey);
+	if(barPtr) {
+		Upp::CocoMenuBarAction(barPtr, sender);
+	}
+}
+
+- (void)menu:(NSMenu *)menu willHighlightItem:(NSMenuItem *)item {
+	// Track highlighted item - if it's a real item (not nil, not separator, not submenu parent)
+	if(item && ![item isSeparatorItem] && ![item hasSubmenu]) {
+		lastSelectedMenuItem = item;
+	}
 }
 
 - (void)menuWillOpen:(NSMenu *)menu {
-	CocoMenu *m = (CocoMenu *)menu;
-	if(m && m->ptr && m->ptr->dockmenu)
+	lastSelectedMenuItem = nil;
+	menuItemWasClicked = NO;
+	Upp::CocoMenuBar *ptr = CocoMenuGetPtr(menu);
+	Upp::Event<Upp::Bar&> *proc = CocoMenuGetProc(menu);
+	if(ptr && ptr->dockmenu)
 		return;
-	if(m && m->ptr && proc) {
-		m->ptr->ClearItems();
-		[m removeAllItems];
-		proc(*m->ptr);
+	if(ptr && proc && *proc) {
+		ptr->ClearItems();
+		[menu removeAllItems];
+		(*proc)(*ptr);
 	}
 }
 
 - (void)menuDidClose:(NSMenu *)menu {
-	CocoMenu *m = (CocoMenu *)menu;
-	if(m && m->ptr && m->ptr->dockmenu)
+	Upp::CocoMenuBar *ptr = CocoMenuGetPtr(menu);
+	if(ptr && ptr->dockmenu)
 		return;
-	// DO NOT CALL ClearItems here - menu is closed before MenuAction, we need items to find
-	// correct callback
-	[m removeAllItems];
-}
 
--(void)submenuAction:(id)sender {
-	if(ptr)
-		proc(*ptr);
-	[super submenuAction:sender];
+	// GCC ObjC runtime workaround: action/target dispatch doesn't work,
+	// so we manually invoke the action for the highlighted item when menu closes
+	if(lastSelectedMenuItem && [lastSelectedMenuItem isEnabled]) {
+		void *barPtr = objc_getAssociatedObject(lastSelectedMenuItem, &CocoMenuItemBarKey);
+		if(barPtr) {
+			Upp::GuiLock __;
+			Upp::CocoMenuBarAction(barPtr, lastSelectedMenuItem);
+		}
+		lastSelectedMenuItem = nil;
+	}
+
+	[menu removeAllItems];
 }
 
 @end
@@ -422,10 +498,13 @@ NSMenu *Cocoa_DockMenu() {
 		static Upp::CocoMenuBar bar;
 		bar.dockmenu = true;
 		bar.Clear();
-		bar.cocomenu = [[[CocoMenu alloc] initWithTitle:@"DocTile Menu"] autorelease];
-		bar.cocomenu.autoenablesItems = NO;
-		bar.cocomenu->ptr = &bar;
-		bar.cocomenu.delegate = bar.cocomenu;
+		bar.cocomenu = [[[NSMenu alloc] initWithTitle:@"DocTile Menu"] autorelease];
+		[bar.cocomenu setAutoenablesItems:NO];
+		CocoMenuSetPtr(bar.cocomenu, &bar);
+		CocoMenuSetProc(bar.cocomenu, bar.proc);
+		if(!sharedMenuDelegate)
+			sharedMenuDelegate = [[CocoMenuDelegate alloc] init];
+		[bar.cocomenu setDelegate:sharedMenuDelegate];
 		w->WhenDockMenu(bar);
 		CocoMenu *m = bar.cocomenu;
 		bar.cocomenu = NULL;

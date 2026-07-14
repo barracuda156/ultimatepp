@@ -75,24 +75,24 @@ struct FnValuePairOrder : ValuePairOrder {
 int CompareStrings(const Value& a, const Value& b, const LanguageInfo& f); // used by StdCompareValue
 
 class Id : Moveable<Id> {
-	String id;
+	String id_;  // Renamed from 'id' to avoid Objective-C keyword conflict
 
 public:
-	const String&  ToString() const              { return id; }
-	hash_t         GetHashValue() const          { return UPP::GetHashValue(id); }
-	bool           IsNull() const                { return UPP::IsNull(id); }
+	const String&  ToString() const              { return id_; }
+	hash_t         GetHashValue() const          { return UPP::GetHashValue(id_); }
+	bool           IsNull() const                { return UPP::IsNull(id_); }
 
 	operator const String&() const               { return ToString(); }
 	const String&  operator~() const             { return ToString(); }
-	bool           operator==(const Id& b) const { return id == b.id; }
-	bool           operator==(const String& b) const { return id == b; }
-	bool           operator==(const char *b) const { return id == b; }
-	bool           operator!=(const Id& b) const { return id != b.id; }
-	operator bool() const                        { return id.GetCount(); }
+	bool           operator==(const Id& b) const { return id_ == b.id_; }
+	bool           operator==(const String& b) const { return id_ == b; }
+	bool           operator==(const char *b) const { return id_ == b; }
+	bool           operator!=(const Id& b) const { return id_ != b.id_; }
+	operator bool() const                        { return id_.GetCount(); }
 
 	Id()                                         {}
-	Id(const String& s)                          { id = s; }
-	Id(const char *s)                            { id = s; }
+	Id(const String& s)                          { id_ = s; }
+	Id(const char *s)                            { id_ = s; }
 };
 
 struct RefManager {

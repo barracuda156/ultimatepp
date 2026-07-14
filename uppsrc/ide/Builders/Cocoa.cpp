@@ -58,6 +58,10 @@ void GccBuilder::CocoaAppBundle()
 	}
 
 	if(IsNull(Info_plist)) {
+		// Get deployment target from environment, default to 10.6 for maximum compatibility
+		String macos_version = GetEnv("MACOSX_DEPLOYMENT_TARGET");
+		if(IsNull(macos_version) || macos_version.IsEmpty())
+			macos_version = "10.6";
 		Info_plist
 			<< "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 			<< "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
@@ -68,7 +72,7 @@ void GccBuilder::CocoaAppBundle()
 			<< "    <key>NSHighResolutionCapable</key>\n"
 		    << "    <string>True</string>\n"
 		    << "	<key>LSMinimumSystemVersion</key>\n"
-			<< "    <string>10.13.0</string>\n"
+			<< "    <string>" << macos_version << "</string>\n"
 		;
 		if(imgs.GetCount())
 			Info_plist

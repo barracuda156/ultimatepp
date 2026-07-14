@@ -151,8 +151,9 @@ bool SystemDraw::IsPaintingOp(const Rect& r) const
 	cr.Intersect(GetClip());
 	if(cr.IsEmpty())
 		return false;
+	// Note: needsToDrawRect check disabled for 10.6 compatibility (RectCG vs NSRect issue)
+	// The previous line already returns true unconditionally
 	return true;
-	return nsview ? [(NSView *)nsview needsToDrawRect:MakeRectCG(1.0 / DPI(1) * cr)] : true;
 }
 
 Rect SystemDraw::GetPaintRect() const

@@ -1,9 +1,6 @@
 #ifndef _nImage__bmp_h_
 #define _nImage__bmp_h_
 
-#ifdef CPU_BIG_ENDIAD
-#error "Fix big endian issues!"
-#endif
 
 #ifdef COMPILER_MSC
 #pragma pack(push, 1)
@@ -19,9 +16,9 @@ struct BMP_FILEHEADER {
 	void    EndianSwap()
 	{
 #ifdef CPU_BIG_ENDIAN
-		EndianSwap(bfType);
-		EndianSwap(bfSize);
-		EndianSwap(bfOffBits);
+		Upp::EndianSwap(bfType);
+		Upp::EndianSwap(bfSize);
+		Upp::EndianSwap(bfOffBits);
 #endif
 	}
 }
@@ -47,18 +44,17 @@ struct BMP_INFOHEADER
 	void    EndianSwap()
 	{
 #ifdef CPU_BIG_ENDIAN
-		EndianSwap(biSize);
-		EndianSwap(biWidth);
-		EndianSwap(biHeight);
-		EndianSwap(biPlanes);
-		EndianSwap(biBitCount);
-		EndianSwap(biCompression);
-		EndianSwap(biSizeImage);
-		EndianSwap(biXPelsPerMeter);
-		EndianSwap(biYPelsPerMeter);
-		EndianSwap(biClrUsed);
-		EndianSwap(biClrImportant);
-
+		Upp::EndianSwap(biSize);
+		Upp::EndianSwap(biWidth);
+		Upp::EndianSwap(biHeight);
+		Upp::EndianSwap(biPlanes);
+		Upp::EndianSwap(biBitCount);
+		Upp::EndianSwap(biCompression);
+		Upp::EndianSwap(biSizeImage);
+		Upp::EndianSwap(biXPelsPerMeter);
+		Upp::EndianSwap(biYPelsPerMeter);
+		Upp::EndianSwap(biClrUsed);
+		Upp::EndianSwap(biClrImportant);
 #endif
 	}
 }
@@ -84,9 +80,9 @@ struct ICONDIR
 	void    EndianSwap()
 	{
 #ifdef CPU_BIG_ENDIAN
-		EndianSwap(idReserved);
-		EndianSwap(idType);
-		EndianSwap(idCount);
+		Upp::EndianSwap(idReserved);
+		Upp::EndianSwap(idType);
+		Upp::EndianSwap(idCount);
 #endif
 	}
 }
@@ -109,11 +105,10 @@ struct ICONDIRENTRY
 	void    EndianSwap()
 	{
 #ifdef CPU_BIG_ENDIAN
-		EndianSwap(wHotSpotX);
-		EndianSwap(wHotSpotY);
-		EndianSwap(dwBytesInRes);
-		EndianSwap(dwImageOffset);
-
+		Upp::EndianSwap(wHotSpotX);
+		Upp::EndianSwap(wHotSpotY);
+		Upp::EndianSwap(dwBytesInRes);
+		Upp::EndianSwap(dwImageOffset);
 #endif
 	}
 }

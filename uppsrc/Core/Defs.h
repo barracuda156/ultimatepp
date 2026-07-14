@@ -198,12 +198,23 @@ inline bool IsFin(double d)        { return !IsNaN(d) && !IsInf(d); }
 #define HIWORD(a)        (word)((a) >> 16)
 #define LOWORD(a)        word(a)
 
+#ifdef CPU_LE
 #define MAKEWORD(l, h)   ((word)  (((byte) (l)) | ((word) ((byte) (h))) << 8))
 #define MAKELONG(l, h)   ((dword) (((word) (l)) | ((dword) ((word) (h))) << 16))
+#else
+// Big-endian: swap byte positions to maintain chr[] array index compatibility
+#define MAKEWORD(l, h)   ((word)  (((byte) (h)) | ((word) ((byte) (l))) << 8))
+#define MAKELONG(l, h)   ((dword) (((word) (h)) | ((dword) ((word) (l))) << 16))
+#endif
 
 #endif
 
+#ifdef CPU_LE
 #define MAKEQWORD(l, h)  ((qword) (((dword) (l)) | ((qword) ((dword) (h))) << 32))
+#else
+// Big-endian: swap dword positions to maintain chr[] array index compatibility
+#define MAKEQWORD(l, h)  ((qword) (((dword) (h)) | ((qword) ((dword) (l))) << 32))
+#endif
 #define HIDWORD(a)       (dword)(((uint64)a) >> 32)
 #define LODWORD(a)       dword(a)
 

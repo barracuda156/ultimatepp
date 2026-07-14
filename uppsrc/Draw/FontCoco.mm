@@ -7,6 +7,11 @@
 
 #ifndef flagNOMM // Removes ObjectiveC and AppKit dependence in Draw (but disables Fonts)
 
+// Disable old-style Carbon assertion macros (check, verify, require, etc.)
+#ifndef __ASSERT_MACROS_DEFINE_VERSIONS_WITHOUT_UNDERSCORES
+#define __ASSERT_MACROS_DEFINE_VERSIONS_WITHOUT_UNDERSCORES 0
+#endif
+
 #define Point NS_Point
 #define Rect  NS_Rect
 #define Size  NS_Size
@@ -14,6 +19,12 @@
 #undef  Point
 #undef  Rect
 #undef  Size
+
+// macOS 10.6 SDK compatibility - kCTFontOrientationHorizontal added in 10.8
+// kCTFontDefaultOrientation (value 0) is equivalent for horizontal text
+#ifndef kCTFontOrientationHorizontal
+#define kCTFontOrientationHorizontal kCTFontDefaultOrientation
+#endif
 
 namespace Upp {
 
@@ -194,9 +205,13 @@ CommonFontInfo GetFontInfoSys(Font font)
 		fi.ttf = true;
 
 		CFRef<CTFontDescriptorRef> fd = CTFontCopyFontDescriptor(ctfont);
-	    CFRef<CFURLRef> url = (CFURLRef)CTFontDescriptorCopyAttribute(fd, kCTFontURLAttribute);
-		CFRef<CFStringRef> path = CFURLCopyFileSystemPath(url, kCFURLPOSIXPathStyle);
-		String p = ToString(path);
+	    CFURLRef url = (CFURLRef)CTFontDescriptorCopyAttribute(fd, kCTFontURLAttribute);
+		String p;
+		if(url) {
+			CFRef<CFStringRef> pathStr = CFURLCopyFileSystemPath(url, kCFURLPOSIXPathStyle);
+			p = ToString(pathStr);
+			CFRelease(url);
+		}
 
 		if(p.GetCount() < 250)
 			strcpy(fi.path, ~p);
@@ -254,7 +269,9 @@ Vector<FaceInfo> GetAllFacesSys()
 		fi.info = Font::SCALEABLE;
 		if(traits & kCTFontMonoSpaceTrait)
 			fi.info |= Font::FIXEDPITCH;
-		switch(traits & kCTFontClassMaskTrait) {
+		// Cast to int32 to avoid narrowing conversion error with kCTFontScriptsClass
+		// (which has high bit set and is defined as signed int)
+		switch((int32)(traits & kCTFontClassMaskTrait)) {
 		case kCTFontOldStyleSerifsClass:
 		case kCTFontTransitionalSerifsClass:
 		case kCTFontModernSerifsClass:
@@ -265,6 +282,8 @@ Vector<FaceInfo> GetAllFacesSys()
 		    break;
 		case kCTFontScriptsClass:
 			fi.info |= Font::SCRIPTSTYLE;
+		    break;
+		default:
 		    break;
 		}
 	}

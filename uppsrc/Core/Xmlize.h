@@ -213,13 +213,20 @@ void XmlizeBySerialize(XmlIO& xio, T& x)
 	if(xio.IsStoring())
 		h = HexString(StoreAsString(x));
 	xio.Attr("data", h);
-	if(xio.IsLoading())
+	if(xio.IsLoading()) {
+#if defined(__OBJC__) && defined(__GNUC__) && !defined(__clang__)
+		// Workaround for GCC ICE in objc_eh_runtime_type when compiling Objective-C++
+		// with C++ exception handling in templates (GCC bug with ObjC ABI 1)
+		LoadFromString(x, ScanHexString(h));
+#else
 		try {
 			LoadFromString(x, ScanHexString(h));
 		}
 		catch(LoadingError) {
 			throw XmlError("xmlize by serialize error");
 		}
+#endif
+	}
 }
 
 void  StoreJsonValue(XmlIO& xio, const Value& v);
@@ -231,12 +238,17 @@ void XmlizeByJsonize(XmlIO& xio, T& x)
 	if(xio.IsStoring())
 		StoreJsonValue(xio, StoreAsJsonValue(x));
 	else {
+#if defined(__OBJC__) && defined(__GNUC__) && !defined(__clang__)
+		// Workaround for GCC ICE in objc_eh_runtime_type when compiling Objective-C++
+		LoadFromJsonValue(x, LoadJsonValue(xio.Node()));
+#else
 		try {
 			LoadFromJsonValue(x, LoadJsonValue(xio.Node()));
 		}
 		catch(JsonizeError e) {
 			throw XmlError("xmlize by jsonize error: " + e);
 		}
+#endif
 	}
 }
 

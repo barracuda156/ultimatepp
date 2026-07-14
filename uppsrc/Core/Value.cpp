@@ -649,7 +649,7 @@ Vector<Value>& Value::UnShareArray()
 		ValueArray::Data *d = new ValueArray::Data;
 		d->data = clone(data->data);
 		data->Release();
-		ptr() = d;
+		SetPtr(d);
 		data = d;
 	}
 	return data->data;
@@ -662,7 +662,9 @@ Value& Value::At(int i)
 	ASSERT(i >= 0 && IsRef());
 	dword t = GetRefType();
 	if(t == VALUEMAP_V) {
-		ValueArray& va = ValueMap::UnShare((ValueMap::Data*&)ptr()).value;
+		ValueMap::Data *p = (ValueMap::Data *)ptr();
+		ValueArray& va = ValueMap::UnShare(p).value;
+		SetPtr(p);
 		ASSERT(i < va.GetCount());
 		return va.At(i);
 	}
@@ -706,7 +708,10 @@ Value& Value::GetAdd(const Value& key)
 		*this = m;
 	}
 	ASSERT(GetType() == VALUEMAP_V);
-	return ValueMap::UnShare((ValueMap::Data*&)ptr()).GetAdd(key);
+	ValueMap::Data *p = (ValueMap::Data *)ptr();
+	Value& result = ValueMap::UnShare(p).GetAdd(key);
+	SetPtr(p);
+	return result;
 }
 
 Value& Value::operator()(const String& key)
